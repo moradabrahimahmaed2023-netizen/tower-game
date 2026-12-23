@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الدفاع عن القرية</title>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:system-ui}
+#top{display:flex;justify-content:space-between;padding:8px;background:#1a2a1a}
+canvas{width:100%;display:block;touch-action:manipulation}
+#msg{text-align:center;background:#300;padding:7px;color:#ffcc00;font-weight:bold}
+#shop{display:flex;gap:6px;padding:8px;background:#222}
+.t{flex:1;background:#2e4a2e;border:2px solid #555;border-radius:10px;padding:8px;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none}
+.t.sel{border-color:#ffd700;background:#4a3a00}
+#wave{width:100%;padding:13px;background:#e63946;color:#fff;border:0;font-size:19px;font-weight:bold}
+</style></head><body>
+<div id="top"><div>💰 <b id="money">500</b> | ❤️ <b id="lives">20</b></div><div>🌊 <b id="wn">0</b> | ⭐ <b id="sc">0</b></div></div>
+<div id="msg">لمسة سريعة: اختر برج ثم المس دائرة سوداء</div>
+<canvas id="c" width="520" height="800"></canvas>
+<div id="shop">
+<div class="t sel" data-t="mg">🔫 رشاش<br><small>100</small></div>
+<div class="t" data-t="at">💣 مدفع<br><small>200</small></div>
+<div class="t" data-t="mortar">💥 هاون<br><small>220</small></div>
+</div>
+<button id="wave">▶️ ابدأ الموجة</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BASE={x:130,y:430};
+const PATHS={
+redTop:[{x:485,y:-20},{x:430,y:80},{x:330,y:180},{x:295,y:300},{x:260,y:380},{x:180,y:420},{x:130,y:430}],
+redBottom:[{x:380,y:820},{x:340,y:720},{x:300,y:600},{x:280,y:500},{x:220,y:450},{x:130,y:430}],
+orangeLeft:[{x:90,y:-20},{x:95,y:120},{x:110,y:280},{x:150,y:390},{x:130,y:430}],
+orangeRight:[{x:500,y:350},{x:420,y:380},{x:300,y:410},{x:200,y:425},{x:130,y:430}],
+yellowRight:[{x:500,y:150},{x:430,y:200},{x:350,y:260},{x:260,y:350},{x:180,y:410},{x:130,y:430}],
+yellowLeft:[{x:-10,y:600},{x:80,y:580},{x:140,y:520},{x:150,y:460},{x:130,y:430}],
+yellowShortcut1:[{x:480,y:500},{x:380,y:520},{x:280,y:480},{x:190,y:440},{x:130,y:430}],
+yellowShortcut2:[{x:490,y:650},{x:400,y:640},{x:300,y:580},{x:200,y:480},{x:130,y:430}]
+};
+const slots=[{x:350,y:25},{x:90,y:55},{x:90,y:180},{x:85,y:270},{x:110,y:360},{x:95,y:430},{x:85,y:505},{x:55,y:590},{x:120,y:660},{x:200,y:720},{x:430,y:55},{x:440,y:150},{x:480,y:200},{x:430,y:260},{x:420,y:350},{x:440,y:500},{x:430,y:620},{x:400,y:750},{x:215,y:95},{x:260,y:200}];
+let money=500,lives=20,waveN=0,score=0,selected='mg',towers=[],enemies=[],bullets=[],parts=[],waveActive=false,spawnList=[],waveTime=0;
+const T={mg:{cost:100,range:100,dmg:7,rate:250,color:'#ffd700',emoji:'🔫'},at:{cost:200,range:130,dmg:38,rate:900,color:'#ff6b35',emoji:'💣'},mortar:{cost:220,range:150,dmg:18,rate:1000,color:'#00d4ff',emoji:'💥',splash:55}};
+document.querySelectorAll('.t').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.t').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');selected=b.dataset.t;}));
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function pathLen(p){let s=0;for(let i=0;i<p.length-1;i++)s+=dist(p[i],p[i+1]);return s}
+function pointAt(p,d){let acc=0;for(let i=0;i<p.length-1;i++){let a=p[i],b=p[i+1],seg=dist(a,b);if(d<=acc+seg){let t=(d-acc)/seg;return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}}acc+=seg}return p[p.length-1]}
+document.getElementById('wave').addEventListener('click',()=>{if(waveActive)return;waveN++;waveActive=true;waveTime=0;spawnList=[];for(let i=0;i<3+waveN;i++){spawnList.push({path:'redTop',type:'tank',delay:i*900});spawnList.push({path:'redBottom',type:'tank',delay:i*900+400});}for(let i=0;i<4+waveN;i++){spawnList.push({path:'orangeLeft',type:'jeep',delay:i*700});spawnList.push({path:'orangeRight',type:'jeep',delay:i*700+300});}let yp=['yellowRight','yellowLeft','yellowShortcut1','yellowShortcut2'];for(let i=0;i<6+waveN*2;i++)spawnList.push({path:yp[i%yp.length],type:'inf',delay:i*450});spawnList.sort((a,b)=>a.delay-b.delay);document.getElementById('msg').textContent='الموجة '+waveN+' بدأت!';});
+cv.addEventListener('click',e=>{let r=cv.getBoundingClientRect();let x=(e.clientX-r.left)*520/r.width;let y=(e.clientY-r.top)*800/r.height;for(let t of towers){if(dist({x,y},t)<24){let cost=90*t.level;if(money>=cost){money-=cost;t.level++;t.dmg*=1.6;document.getElementById('msg').textContent='ترقية Lv'+t.level}else document.getElementById('msg').textContent='تحتاج '+cost;return;}}for(let s of slots){if(dist({x,y},s)<26 && !towers.find(t=>t.slot===s)){let info=T[selected];if(money<info.cost){document.getElementById('msg').textContent='فلوسك ما تكفي';return}money-=info.cost;towers.push({...info,slot:s,x:s.x,y:s.y,level:1,last:0});document.getElementById('msg').textContent='تم وضع '+info.emoji;return;}}});
+let last=performance.now();
+function loop(now){let dt=Math.min(50,now-last);last=now;
+if(waveActive){waveTime+=dt;while(spawnList.length && spawnList[0].delay<=waveTime){let sp=spawnList.shift();let hp=sp.type==='tank'?180+waveN*30:sp.type==='jeep'?90+waveN*18:40+waveN*10;enemies.push({path:PATHS[sp.path],d:0,hp,max:hp,type:sp.type,speed:sp.type==='tank'?0.45:sp.type==='jeep'?0.75:1.05,reward:sp.type==='tank'?60:sp.type==='jeep'?35:20,x:0,y:0});}if(!spawnList.length && !enemies.length){waveActive=false;money+=150+waveN*30;document.getElementById('msg').textContent='انتصرت! +'+(150+waveN*30);}}
+for(let e of enemies){e.d+=e.speed*dt/16;let p=pointAt(e.path,e.d);e.x=p.x;e.y=p.y;if(e.d>=pathLen(e.path)){lives--;enemies.splice(enemies.indexOf(e),1);if(lives<=0){alert('وصل العدو للمركز!');location.reload();}}}
+for(let t of towers){t.last+=dt;let target=enemies.find(e=>dist(t,e)<=t.range);if(target&&t.last>=t.rate){t.last=0;bullets.push({x:t.x,y:t.y,tx:target,dmg:t.dmg,splash:t.splash||0,speed:7});}}
+for(let b of bullets){if(!b.tx||b.tx.hp<=0){bullets.splice(bullets.indexOf(b),1);continue}let dx=b.tx.x-b.x,dy=b.tx.y-b.y,d=Math.hypot(dx,dy);if(d<14){if(b.splash){for(let e of [...enemies]){if(dist(b.tx,e)<=b.splash){e.hp-=b.dmg;if(e.hp<=0){money+=e.reward;score+=e.reward;enemies.splice(enemies.indexOf(e),1);parts.push({x:e.x,y:e.y,life:20});}}}else{b.tx.hp-=b.dmg;if(b.tx.hp<=0){money+=b.tx.reward;score+=b.tx.reward;enemies.splice(enemies.indexOf(b.tx),1);parts.push({x:b.tx.x,y:b.tx.y,life:20});}}bullets.splice(bullets.indexOf(b),1);}else{b.x+=dx/d*b.speed;b.y+=dy/d*b.speed;}}
+document.getElementById('money').textContent=money;document.getElementById('lives').textContent=lives;document.getElementById('wn').textContent=waveN;document.getElementById('sc').textContent=score;
+// رسم الخريطة بدون صورة - مدرجات ومزارع
+ctx.fillStyle='#3a6b2f';ctx.fillRect(0,0,520,800);
+ctx.fillStyle='#4a7a35';for(let i=0;i<12;i++){ctx.fillRect(0,i*70,520,30);}
+ctx.fillStyle='#6b8e4a';for(let i=0;i<20;i++){ctx.fillRect((i*97)%520,(i*61)%800,60,12);}
+// الطرق
+let colors={redTop:'#ff0000',redBottom:'#ff0000',orangeLeft:'#ff8800',orangeRight:'#ff8800',yellowRight:'#ffdd00',yellowLeft:'#ffdd00',yellowShortcut1:'#ffdd00',yellowShortcut2:'#ffdd00'};
+for(let k in PATHS){ctx.strokeStyle=colors[k];ctx.lineWidth=k.includes('red')?9:6;ctx.beginPath();PATHS[k].forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();}
+ctx.font='44px Arial';ctx.textAlign='center';ctx.fillText('⭐',BASE.x,BASE.y+14);ctx.fillStyle='#fff';ctx.font='bold 13px Arial';ctx.fillText('مركزك',BASE.x,BASE.y+30);
+for(let s of slots){if(!towers.find(t=>t.slot===s)){ctx.beginPath();ctx.arc(s.x,s.y,19,0,7);ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();}}
+for(let t of towers){ctx.beginPath();ctx.arc(t.x,t.y,20,0,7);ctx.fillStyle=t.color;ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();ctx.font='20px Arial';ctx.fillText(t.emoji,t.x,t.y+7);}
+for(let e of enemies){ctx.font='28px Arial';ctx.fillText(e.type==='tank'?'🚜':e.type==='jeep'?'🚙':'💂',e.x,e.y+10);ctx.fillStyle='#000';ctx.fillRect(e.x-16,e.y-24,32,5);ctx.fillStyle='#f00';ctx.fillRect(e.x-16,e.y-24,32*e.hp/e.max,5);}
+for(let b of bullets){ctx.fillStyle='#ffff00';ctx.beginPath();ctx.arc(b.x,b.y,4,0,7);ctx.fill();}
+for(let p of parts){p.life--;ctx.font='26px Arial';ctx.fillText('💥',p.x,p.y);if(p.life<=0)parts.splice(parts.indexOf(p),1);}
+requestAnimationFrame(loop);} requestAnimationFrame(loop);
+</script></body></html>
